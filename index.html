@@ -1,0 +1,547 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SayCha app</title>
+<meta name="theme-color" content="#1F3A2E">
+<meta name="description" content="SayCha: same-day food from Tacloban shops at 50–70% off. Prototype.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath d='M8 14h24l-2 20a3 3 0 0 1-3 3H13a3 3 0 0 1-3-3z' fill='%23E8833A'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Nunito+Sans:wght@400;600;700;800&display=swap">
+<style>
+/* VOICE everyday product, warm and local
+   IDEA a paper bag from a Tacloban bakery counter, with a price sticker
+   COLOUR forest green header band, warm cream ground, sayang orange accent
+   TYPE Fredoka for names and prices + Nunito Sans for text
+   LAYOUT one phone column (max 480px) with a bottom tab bar */
+:root{color-scheme:light dark;--bg:light-dark(#FAF6EE,#12201A);--card:light-dark(#FFFFFF,#1B2E25);--ink:light-dark(#1F3A2E,#EAF2EC);--soft:light-dark(#5E6E64,#A9BFB0);--line:light-dark(#E6DECD,#2C4537);--green:#1F3A2E;--orange:#E8833A;--otext:light-dark(#A84B12,#F2A66B);--mint:light-dark(#DCEBDF,#24402F)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 'Nunito Sans',Arial,sans-serif;overflow-x:clip}
+h1,h2,h3,.fred{font-family:Fredoka,Arial,sans-serif;font-weight:600;margin:0;line-height:1.1}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--orange);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.app{max-width:480px;margin:0 auto;min-height:100%;display:flex;flex-direction:column;background:var(--bg);box-shadow:0 0 0 1px var(--line)}
+</style>
+</head>
+<body>
+<div class="app">
+
+<style>
+.top{background:var(--green);color:#FAF6EE;padding:18px 18px 16px}
+.brand{display:flex;align-items:center;gap:10px}
+.brand h1{font-size:30px;letter-spacing:-.01em}
+.brand svg{flex:none}
+.tag{margin:4px 0 0;color:#CFE3D4;font-size:14px}
+.status{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:12px;font-size:13px;color:#CFE3D4}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;background:#2A4A3B;color:#EAF2EC;font-weight:700;white-space:nowrap}
+.dot{width:8px;height:8px;border-radius:50%;background:#9FD3A8}
+.dot.demo{background:#F2A66B}
+</style>
+<header class="top">
+  <div class="brand">
+    <svg width="38" height="38" viewBox="0 0 40 40" aria-hidden="true"><path d="M8 14h24l-2 20a3 3 0 0 1-3 3H13a3 3 0 0 1-3-3z" fill="#E8833A"/><path d="M8 14h24l-.6 6H8.6z" fill="#C96A27"/><path d="M14 14v-3a6 6 0 0 1 12 0v3" fill="none" stroke="#FAF6EE" stroke-width="2.4" stroke-linecap="round"/><circle cx="20" cy="26" r="4.2" fill="#FAF6EE"/></svg>
+    <h1>SayCha</h1>
+  </div>
+  <p class="tag">Don’t let good food go sayang · Tacloban City</p>
+  <div class="status"><span id="statusText">Tonight’s same-day deals</span><span class="chip"><span class="dot demo" id="modeDot"></span><span id="modeText">Connecting…</span></span></div>
+</header>
+
+<style>
+main{flex:1;padding:16px 16px 96px}
+.view{display:none}.view.on{display:block}
+.vh{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin:2px 0 12px}
+.vh h2{font-size:24px}
+.vh small{color:var(--soft);font-size:13px}
+.filters{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;margin-bottom:10px}
+.filters button{flex:none;border:1.5px solid var(--line);background:var(--card);border-radius:999px;padding:8px 14px;min-height:40px;font-weight:700;font-size:14px}
+.filters button[aria-pressed=true]{background:var(--green);color:#FAF6EE;border-color:var(--green)}
+.bag{background:var(--card);border:1.5px solid var(--line);border-radius:18px;padding:14px;margin-bottom:12px;display:grid;grid-template-columns:64px minmax(0,1fr);gap:12px;position:relative}
+.bag .ic{width:64px;height:64px;border-radius:14px;background:var(--mint);display:grid;place-items:center}
+.bag h3{font-size:18px}
+.shop{font-weight:800;font-size:14px;color:var(--otext)}
+.meta{font-size:13px;color:var(--soft);margin:4px 0 0}
+.kind{display:inline-block;font-size:12px;font-weight:800;border-radius:999px;padding:1px 8px;margin-left:6px;background:var(--mint);color:var(--ink);vertical-align:middle}
+.priceRow{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px;flex-wrap:wrap}
+.price{font-family:Fredoka,Arial,sans-serif;font-size:26px;font-weight:600;white-space:nowrap}
+.was{color:var(--soft);text-decoration:line-through;font-size:14px;margin-left:6px;white-space:nowrap}
+.off{position:absolute;top:-8px;right:12px;background:var(--orange);color:#1F3A2E;font-weight:800;font-size:13px;padding:3px 10px;border-radius:999px;transform:rotate(3deg)}
+.btn{border:0;border-radius:12px;min-height:44px;padding:10px 16px;font-weight:800;background:var(--green);color:#FAF6EE}
+.btn.alt{background:var(--orange);color:#1F3A2E}
+.btn.ghost{background:transparent;color:var(--ink);border:1.5px solid var(--line)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.left{font-size:13px;font-weight:700;white-space:nowrap}
+.empty{text-align:center;color:var(--soft);padding:28px 12px;border:1.5px dashed var(--line);border-radius:18px}
+.note{font-size:13px;color:var(--soft);margin:8px 0 0}
+</style>
+<main>
+  <section class="view on" id="v-deals" aria-label="Tonight's deals">
+    <div class="vh"><h2>Tonight’s deals</h2><small>Pickup before closing · pay at the shop</small></div>
+    <div class="filters" id="filters" role="group" aria-label="Filter deals"></div>
+    <div id="dealList"></div>
+    <p class="note" id="demoNote" hidden>Sample shops and listings, for demonstration only. Your test data is saved on this device.</p>
+  </section>
+
+<style>
+.res{background:var(--card);border:1.5px solid var(--line);border-radius:18px;padding:16px;margin-bottom:12px}
+.code{font-family:Fredoka,Arial,sans-serif;font-size:40px;letter-spacing:.12em;color:var(--green);background:var(--mint);border-radius:12px;text-align:center;padding:8px;margin:10px 0}
+.code.done{font-size:20px;letter-spacing:0}
+:root[data-theme=dark] .code{color:#EAF2EC}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .code{color:#EAF2EC}}
+.ask{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.ask button{flex:1 1 0;min-height:44px;border-radius:12px;border:1.5px solid var(--line);background:var(--bg);font-weight:700}
+.ask button[aria-pressed=true]{background:var(--green);color:#FAF6EE;border-color:var(--green)}
+details.rider{margin-top:10px;font-size:14px}
+details.rider summary{cursor:pointer;font-weight:700;min-height:32px}
+</style>
+  <section class="view" id="v-mine" aria-label="My orders">
+    <div class="vh"><h2>My orders</h2><small>Show the code at the shop</small></div>
+    <div id="mineList"></div>
+  </section>
+
+<style>
+form.shopf{display:grid;gap:12px}
+label{display:grid;gap:4px;font-weight:700;font-size:14px}
+input,select,textarea{border:1.5px solid var(--line);background:var(--card);border-radius:12px;padding:10px 12px;font-size:16px;min-height:44px;width:100%}
+textarea{min-height:72px;resize:vertical}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.checks{display:flex;flex-wrap:wrap;gap:8px}
+.checks label{display:flex;align-items:center;gap:6px;font-weight:600;border:1.5px solid var(--line);border-radius:16px;padding:6px 12px;background:var(--card)}
+.checks input{width:18px;height:18px;min-height:0;padding:0;flex:none}
+.warn{font-size:13px;font-weight:700;color:var(--otext);margin:0}
+.mine-shop{margin-top:18px}
+.mine-shop h3{font-size:18px;margin-bottom:6px}
+.row{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line);font-size:14px}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.seg button{min-height:44px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);font-weight:800}
+.seg button[aria-pressed=true]{background:var(--green);color:#FAF6EE;border-color:var(--green)}
+.confirm{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin-top:8px}
+.confirm input{text-transform:uppercase;letter-spacing:.15em;font-family:Fredoka,Arial,sans-serif}
+.report{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}
+.report div{background:var(--bg);border-radius:12px;padding:10px}
+.report b{display:block;font-family:Fredoka,Arial,sans-serif;font-size:22px;color:var(--otext)}
+.report span{font-size:12px;color:var(--soft)}
+</style>
+  <section class="view" id="v-shop" aria-label="Shop screen">
+    <div class="vh"><h2 id="shopHead">Register your shop</h2><small>For partner shops</small></div>
+    <form class="shopf" id="regForm">
+      <p class="note" style="margin:0">Register once before listing food. SayCha checks your permit on a short video call.</p>
+      <label for="rName">Shop name<input id="rName" required maxlength="40" placeholder="e.g. Lola Nena’s Bakery"></label>
+      <div class="two">
+        <label for="rKind">Type of shop<select id="rKind"><option>Bakery</option><option>Café</option><option>Carinderia</option><option>Restaurant</option><option>Other</option></select></label>
+        <label for="rBrgy">Barangay<input id="rBrgy" required maxlength="30" placeholder="e.g. Brgy. 37"></label>
+      </div>
+      <label for="rAddr">Street address or landmark<input id="rAddr" required maxlength="80" placeholder="e.g. Real St., near the church"></label>
+      <div class="two">
+        <label for="rContact">Contact person<input id="rContact" required maxlength="40" placeholder="Owner or manager"></label>
+        <label for="rPhone">Business phone<input id="rPhone" required maxlength="20" inputmode="tel" placeholder="09XX XXX XXXX"></label>
+      </div>
+      <div class="two">
+        <label for="rClose">Usual closing time<select id="rClose"><option>6 pm</option><option>7 pm</option><option selected>8 pm</option><option>9 pm</option><option>10 pm</option></select></label>
+        <label for="rGnum">GCash number<input id="rGnum" maxlength="20" inputmode="tel" placeholder="For weekly settling"></label>
+      </div>
+      <div class="checks" style="display:grid;gap:8px">
+        <label><input type="checkbox" id="rPermit" required>We have a valid business permit</label>
+        <label><input type="checkbox" id="rRules" required>We follow SayCha’s food-safety rules: same-day food only, paper or reusable bags, allergens listed</label>
+        <label><input type="checkbox" id="rFee" required>We agree to the commission on collected orders only: free for the first 4 weeks, then 10% (15% from month 7), settled weekly by GCash</label>
+      </div>
+      <button class="btn" type="submit" id="regBtn">Register shop</button>
+    </form>
+    <div id="shopCard" class="res" hidden></div>
+    <div id="reportCard" class="res" hidden></div>
+    <div id="pickupCard" class="res" hidden></div>
+    <form class="shopf" id="shopForm" hidden>
+      <h3 style="font-size:20px">List tonight’s food</h3>
+      <div class="seg" role="group" aria-label="Listing type"><button type="button" id="kItems" aria-pressed="true">Specific items</button><button type="button" id="kBag" aria-pressed="false">Surprise bag</button></div>
+      <p class="note" id="kindNote" style="margin:0">Customers see exactly what they get. Most customers prefer this.</p>
+      <label for="fType">Food type<select id="fType"></select></label>
+      <label for="fNote">What’s not sold yet tonight?<textarea id="fNote" maxlength="200" placeholder="e.g. 12 pandesal, 4 ensaymada, 2 ube cakes"></textarea></label>
+      <div class="two">
+        <button class="btn alt" type="button" id="aiBtn">Draft with AI</button>
+        <button class="btn ghost" type="button" id="tplBtn">Simple draft</button>
+      </div>
+      <label for="fTitle" id="fTitleLab">What the customer gets<input id="fTitle" required maxlength="60" placeholder="e.g. 6 pandesal + 2 ensaymada"></label>
+      <div class="two">
+        <label for="fWorth">Normal value of one order (₱)<input id="fWorth" type="number" inputmode="numeric" min="20" max="2000" value="150" required></label>
+        <label for="fOff">Discount<select id="fOff"><option value="0.5">50% off</option><option value="0.6" selected>60% off</option><option value="0.7">70% off</option></select></label>
+      </div>
+      <div class="stat" aria-live="polite"><span>SayCha price, calculated</span><b id="fPriceOut">₱60</b><span id="priceWarn"></span></div>
+      <div class="two">
+        <label for="fQty">Orders available<input id="fQty" type="number" inputmode="numeric" min="1" max="20" value="3" required></label>
+        <label for="fPick">Pickup window<select id="fPick"><option>6–7 pm</option><option selected>7–8 pm</option><option>8–9 pm</option><option>9–10 pm</option></select></label>
+      </div>
+      <fieldset style="border:0;padding:0;margin:0"><legend style="font-weight:700;font-size:14px;margin-bottom:6px">Contains</legend><div class="checks" id="fAllergens"></div></fieldset>
+      <p class="warn" id="aiNote" aria-live="polite" style="color:var(--soft)"></p>
+      <button class="btn" type="submit" id="postBtn">Post listing</button>
+      <p class="note">Rule: same-day food only, collected before closing, paper or reusable bags, allergens listed. The shop confirms every listing.</p>
+    </form>
+    <div class="mine-shop" id="postedWrap" hidden><h3>Tonight’s listings</h3><div id="postedList"></div></div>
+  </section>
+
+<style>
+.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.stat{background:var(--card);border:1.5px solid var(--line);border-radius:18px;padding:14px}
+.stat b{display:block;font-family:Fredoka,Arial,sans-serif;font-size:32px;line-height:1.1;color:var(--otext);white-space:nowrap}
+.stat span{font-size:13px;color:var(--soft)}
+.meter{height:14px;border-radius:999px;background:var(--line);overflow:hidden;margin:8px 0 4px}
+.meter i{display:block;height:100%;background:var(--green);width:0;transition:width .6s}
+:root[data-theme=dark] .meter i{background:#9FD3A8}
+</style>
+  <section class="view" id="v-impact" aria-label="Impact">
+    <div class="vh"><h2>Impact so far</h2><small>Updates live</small></div>
+    <div class="stats" id="stats"></div>
+    <div class="stat" style="margin-top:10px">
+      <strong>Did customers finish their food?</strong>
+      <div class="meter" role="img" id="finMeterWrap" aria-label="Share of rated orders finished"><i id="finMeter"></i></div>
+      <span id="finText">No ratings yet.</span>
+      <p class="note">Target: 80% or more. Below that, SayCha revises food types and portions, so food is eaten, not just bought.</p>
+    </div>
+    <button class="btn ghost" type="button" id="resetBtn" style="margin-top:14px;width:100%">Reset demo data</button>
+    <p class="note">Food saved is estimated at 0.4 kg per collected order. SayCha earns only on collected orders: free for each shop’s first 4 weeks, then 10%, and 15% from month 7.</p>
+  </section>
+</main>
+
+<style>
+.tabs{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:480px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:var(--card);border-top:1.5px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0)}
+.tabs a{display:grid;justify-items:center;gap:2px;padding:8px 4px;min-height:60px;text-decoration:none;color:var(--soft);font-size:12px;font-weight:800}
+.tabs a[aria-current=page]{color:var(--ink)}
+.tabs a[aria-current=page] svg{color:var(--orange)}
+.tabs svg{width:24px;height:24px}
+.sheet{position:fixed;inset:0;background:rgba(10,20,15,.5);display:none;align-items:flex-end;justify-content:center;z-index:5}
+.sheet.on{display:flex}
+.sheet .box{background:var(--card);width:100%;max-width:480px;border-radius:22px 22px 0 0;padding:20px 18px calc(20px + env(safe-area-inset-bottom,0))}
+.sheet h3{font-size:22px;margin-bottom:6px}
+.toast{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);background:var(--green);color:#FAF6EE;padding:10px 16px;border-radius:12px;font-weight:700;font-size:14px;display:none;z-index:6;max-width:90%}
+.toast.on{display:block}
+</style>
+<nav class="tabs" aria-label="SayCha sections">
+  <a href="#deals" data-v="deals"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 9h14l-1.2 11H6.2z"/><path d="M9 9V7a3 3 0 0 1 6 0v2"/></svg>Deals</a>
+  <a href="#mine" data-v="mine"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4M16 3v4M4 10h16"/></svg>My orders</a>
+  <a href="#shop" data-v="shop"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 10l1.5-5h13L20 10"/><path d="M5 10v9h14v-9"/><path d="M10 19v-5h4v5"/></svg>Shop</a>
+  <a href="#impact" data-v="impact"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21c-5-3-8-7-8-11a8 8 0 0 1 16 0c0 4-3 8-8 11z"/><path d="M12 8v6M9 11h6"/></svg>Impact</a>
+</nav>
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle"><div class="box" id="sheetBox"></div></div>
+<div class="toast" id="toast" role="status"></div>
+</div>
+
+<script>
+{
+const TYPES=['Bread and pastries','Rice meal','Dessert','Mixed'];
+const ALLERGENS=['Wheat','Eggs','Dairy','Pork','Nuts','Seafood'];
+const KG=0.4, DAY=86400000;
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const peso=n=>'₱'+Math.round(Number(n)||0).toLocaleString('en-US');
+const peso2=n=>'₱'+(Math.round((Number(n)||0)*100)/100).toLocaleString('en-US',{minimumFractionDigits:0,maximumFractionDigits:2});
+const $=id=>document.getElementById(id);
+const rid=()=>Math.random().toString(36).slice(2,10);
+const codeGen=()=>Array.from({length:4},()=>'ACDEFHJKMNPRTWXY3479'[Math.floor(Math.random()*20)]).join('');
+
+let db=null, uid=null, live=false, filter='All', listKind='items';
+let bags=[], res=[], shops=[];
+const myShop=()=>shops.find(x=>x.uid===uid)||null;
+const kindOf=b=>b.kind==='bag'?'bag':(b.kind==='items'?'items':'bag');
+
+// Commission schedule: free for the first 4 weeks, then 10%, then 15% from month 7
+function rateFor(shop,t){
+  const start=shop&&shop.created?shop.created:Date.now();
+  const days=((t||Date.now())-start)/DAY;
+  return days<28?0:(days<180?0.10:0.15);
+}
+function rateLabel(r){return r===0?'Free trial (0%)':Math.round(r*100)+'%';}
+function shopFor(b){return shops.find(s=>s.uid===b.shopId)||null;}
+
+const demoBags=[
+ {id:'d1',shop:'Lola Nena’s Bakery',kind:'items',type:'Bread and pastries',title:'6 pandesal + 2 ensaymada',note:'Baked this morning',worth:70,price:30,qty:5,left:4,pick:'7–8 pm',brgy:'Brgy. 37',allergens:['Wheat','Eggs','Dairy'],created:3},
+ {id:'d2',shop:'Kusina ni Tess',kind:'items',type:'Rice meal',title:'Chicken adobo with rice',note:'Today’s viand, one serving',worth:90,price:40,qty:4,left:3,pick:'8–9 pm',brgy:'Sagkahan',allergens:['Pork'],created:2},
+ {id:'d3',shop:'Café Sayaw',kind:'bag',type:'Dessert',title:'Sweet treats bag',note:'Leche flan cups and cookies',worth:200,price:80,qty:2,left:1,pick:'8–9 pm',brgy:'Downtown',allergens:['Eggs','Dairy','Wheat'],created:1}
+];
+
+function bagIcon(t){
+  const c={'Bread and pastries':'#E8833A','Rice meal':'#1F3A2E','Dessert':'#C2547A','Mixed':'#6B8F3A'}[t]||'#E8833A';
+  return `<svg width="44" height="44" viewBox="0 0 40 40" aria-hidden="true"><path d="M8 14h24l-2 20a3 3 0 0 1-3 3H13a3 3 0 0 1-3-3z" fill="${c}"/><path d="M8 14h24l-.6 6H8.6z" fill="#000" opacity=".15"/><path d="M14 14v-3a6 6 0 0 1 12 0v3" fill="none" stroke="${c}" stroke-width="2.4" stroke-linecap="round"/><circle cx="20" cy="26" r="4.2" fill="#FAF6EE"/></svg>`;
+}
+function toast(msg){const t=$('toast');t.textContent=msg;t.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove('on'),2800);}
+
+const FILTERS=['All','Specific items','Surprise bags','Bread and pastries','Rice meal','Dessert'];
+function passes(b){
+  if(filter==='All')return true;
+  if(filter==='Specific items')return kindOf(b)==='items';
+  if(filter==='Surprise bags')return kindOf(b)==='bag';
+  return b.type===filter;
+}
+function renderFilters(){
+  $('filters').innerHTML=FILTERS.map(t=>`<button type="button" data-f="${esc(t)}" aria-pressed="${t===filter}">${esc(t)}</button>`).join('');
+}
+function renderDeals(){
+  const list=bags.filter(b=>(b.left??0)>0&&passes(b)).sort((a,b)=>(b.created||0)-(a.created||0));
+  $('statusText').textContent=`${list.length} deal${list.length===1?'':'s'} tonight`;
+  $('demoNote').hidden=live;
+  if(!list.length){$('dealList').innerHTML=`<div class="empty">No deals here yet tonight.<br>Shops list food about an hour before closing. Try the Shop tab to list some.</div>`;return;}
+  $('dealList').innerHTML=list.map(b=>{
+    const off=b.worth>0?Math.round((1-b.price/b.worth)*100):0;
+    const k=kindOf(b);
+    return `<article class="bag"><span class="off">${off}% off</span><div class="ic">${bagIcon(b.type)}</div><div>
+      <p class="shop">${esc(b.shop)}<span class="kind">${k==='items'?'You choose':'Surprise'}</span></p><h3>${esc(b.title)}</h3>
+      <p class="meta">${esc(b.type)} · Pickup ${esc(b.pick)}${b.brgy?' · '+esc(b.brgy):''}</p>
+      ${b.note?`<p class="meta">${esc(b.note)}</p>`:''}
+      ${b.allergens&&b.allergens.length?`<p class="meta">Contains: ${b.allergens.map(esc).join(', ')}</p>`:''}
+      <div class="priceRow"><span><span class="price">${peso(b.price)}</span><span class="was">${peso(b.worth)}</span></span>
+      <span class="left">${b.left} left</span><button class="btn" type="button" data-r="${esc(b.id)}">Reserve</button></div></div></article>`;
+  }).join('');
+}
+function mine(){return res.filter(r=>r.uid===uid).sort((a,b)=>(b.created||0)-(a.created||0));}
+function renderMine(){
+  const m=mine();
+  if(!m.length){$('mineList').innerHTML=`<div class="empty">No orders yet.<br>Pick one from Deals.</div>`;return;}
+  $('mineList').innerHTML=m.map(r=>`<article class="res">
+    <p class="shop">${esc(r.shop)}</p><h3 style="font-size:19px">${esc(r.title)}</h3>
+    <p class="meta">Pickup ${esc(r.pick)}${r.brgy?' · '+esc(r.brgy):''} · Pay ${peso(r.price)} at the shop (cash or GCash QR)</p>
+    ${r.picked?`<div class="code done">Picked up ✓</div>`:`<div class="code" aria-label="Pickup code">${esc(r.code)}</div>`}
+    <p class="meta">Same-day food: eat tonight or refrigerate. Bring your own bag if you can.</p>
+    <p style="margin:12px 0 0;font-weight:800">Did you finish it?</p>
+    <div class="ask" role="group" aria-label="Did you finish it?">${['Yes','Partly','No'].map(v=>`<button type="button" data-fin="${esc(r.id)}" data-v="${v}" aria-pressed="${r.finished===v}">${v}</button>`).join('')}</div>
+    ${r.picked?'':`<details class="rider"><summary>Can’t come? Book your own rider</summary><p class="meta">Book a Grab, Lalamove or local rider to the shop and give them code <b>${esc(r.code)}</b>. You pay the rider; SayCha adds no fee.</p></details>`}
+  </article>`).join('');
+}
+function myListings(){const ms=myShop();return ms?bags.filter(b=>b.shopId===uid):[];}
+function myOrders(){const ids=new Set(myListings().map(b=>b.id));return res.filter(r=>ids.has(r.bagId));}
+function renderPosted(){
+  const p=myListings().sort((a,b)=>(b.created||0)-(a.created||0)).slice(0,8);
+  $('postedList').innerHTML=p.length?p.map(b=>{
+    const n=res.filter(r=>r.bagId===b.id).length;
+    return `<div class="row"><span><b>${esc(b.title)}</b><br><span class="meta">${kindOf(b)==='items'?'Specific items':'Surprise bag'} · ${n} reserved · ${b.left} left</span></span>${b.left>0?`<button class="btn ghost" type="button" data-so="${esc(b.id)}">Sold out</button>`:'<span class="meta">Closed</span>'}</div>`;
+  }).join(''):`<p class="note">Nothing listed yet.</p>`;
+}
+function weekStart(){const d=new Date();d.setHours(0,0,0,0);const w=(d.getDay()+6)%7;d.setDate(d.getDate()-w);return d.getTime();}
+function renderReport(){
+  const ms=myShop();if(!ms)return;
+  const ws=weekStart();
+  const picked=myOrders().filter(r=>r.picked&&(r.pickedAt||0)>=ws);
+  const sales=picked.reduce((s,r)=>s+(r.price||0),0);
+  const due=picked.reduce((s,r)=>s+(r.price||0)*(r.rate??rateFor(ms,r.pickedAt)),0);
+  const now=rateFor(ms,Date.now());
+  const days=Math.max(0,Math.ceil(28-(Date.now()-(ms.created||Date.now()))/DAY));
+  $('reportCard').innerHTML=`<p class="shop">This week’s report</p>
+    <div class="report">
+      <div><b>${picked.length}</b><span>orders collected</span></div>
+      <div><b>${peso(sales)}</b><span>paid to you by customers</span></div>
+      <div><b>${esc(rateLabel(now))}</b><span>commission rate now</span></div>
+      <div><b>${peso2(due)}</b><span>due to SayCha this week</span></div>
+    </div>
+    <p class="note">${now===0?`Free trial: ${days} day${days===1?'':'s'} left. Nothing to pay yet.`:'Pay SayCha by GCash every Monday. Unpaid shops are paused until settled.'} Only orders confirmed with a pickup code count.</p>`;
+}
+function renderPickup(){
+  const pend=myOrders().filter(r=>!r.picked).sort((a,b)=>(a.created||0)-(b.created||0));
+  $('pickupCard').innerHTML=`<p class="shop">Confirm a pickup</p>
+    <p class="meta" style="margin-top:2px">Ask the customer for their 4-letter code, then confirm.</p>
+    <form class="confirm" id="pickForm"><input id="pickCode" maxlength="4" autocomplete="off" aria-label="Customer’s pickup code" placeholder="CODE"><button class="btn" type="submit">Confirm</button></form>
+    <p class="note">${pend.length?`${pend.length} order${pend.length===1?'':'s'} waiting: `+pend.slice(0,4).map(r=>esc(r.title)+' · '+peso(r.price)).join('; '):'No orders waiting.'}</p>`;
+}
+function renderImpact(){
+  const picked=res.filter(r=>r.picked);
+  const n=picked.length, saved=picked.reduce((s,r)=>s+Math.max(0,(r.worth||0)-(r.price||0)),0);
+  const sales=picked.reduce((s,r)=>s+(r.price||0),0);
+  const fee=picked.reduce((s,r)=>s+(r.price||0)*(r.rate||0),0);
+  const rated=res.filter(r=>r.finished), fin=rated.filter(r=>r.finished==='Yes').length;
+  const shopCount=new Set(bags.map(b=>b.shop)).size;
+  const stats=[[String(res.length),'orders reserved'],[String(n),'orders collected'],[(n*KG).toFixed(1)+' kg','food saved (est.)'],[peso(saved),'saved by customers'],[peso(sales-fee),'earned by shops'],[peso2(fee),'SayCha commission'],[String(shopCount),'partner shops']];
+  $('stats').innerHTML=stats.map(([b,s])=>`<div class="stat"><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join('');
+  const pct=rated.length?Math.round(fin/rated.length*100):0;
+  $('finMeter').style.width=pct+'%';
+  $('finMeterWrap').setAttribute('aria-label',rated.length?`${pct}% of rated orders finished`:'No ratings yet');
+  $('finText').textContent=rated.length?`${pct}% finished (${fin} of ${rated.length} rated orders)`:'No ratings yet.';
+}
+function renderShop(){
+  const ms=myShop();
+  ['shopForm','shopCard','postedWrap','reportCard','pickupCard'].forEach(i=>$(i).hidden=!ms);
+  $('regForm').hidden=!!ms;
+  $('shopHead').textContent=ms?'Your shop':'Register your shop';
+  if(ms){
+    const now=rateFor(ms,Date.now());
+    $('shopCard').innerHTML=`<p class="shop">Registered partner</p><h3 style="font-size:20px">${esc(ms.name)}</h3>
+      <p class="meta">${esc(ms.kind)} · ${esc(ms.brgy)} · ${esc(ms.addr)}</p>
+      <p class="meta">Contact: ${esc(ms.contact)} · ${esc(ms.phone)} · Closes ${esc(ms.close)}${ms.gnum?' · GCash '+esc(ms.gnum):''}</p>
+      <p class="meta"><b>Permit check:</b> ${ms.verified?'Verified':'Pending video call with SayCha'} · <b>Commission:</b> ${esc(rateLabel(now))}</p>
+      <p class="meta">An insulated bag for packed orders is sent after your first week of sales.</p>
+      <button class="btn ghost" type="button" id="editShop" style="margin-top:8px">Edit details</button>`;
+    $('editShop').onclick=()=>{fillReg(ms);$('regForm').hidden=false;['shopCard','shopForm','postedWrap','reportCard','pickupCard'].forEach(i=>$(i).hidden=true);$('shopHead').textContent='Edit shop details';};
+    renderReport();renderPickup();
+  }
+}
+function fillReg(ms){$('rName').value=ms.name;$('rKind').value=ms.kind;$('rBrgy').value=ms.brgy;$('rAddr').value=ms.addr;$('rContact').value=ms.contact;$('rPhone').value=ms.phone;$('rClose').value=ms.close;$('rGnum').value=ms.gnum||'';$('rPermit').checked=true;$('rRules').checked=true;$('rFee').checked=true;}
+let renderAll=function(){renderFilters();renderDeals();renderMine();renderShop();renderPosted();renderImpact();};
+
+function show(){
+  const v=(location.hash||'#deals').slice(1);
+  const name=['deals','mine','shop','impact'].includes(v)?v:'deals';
+  document.querySelectorAll('.view').forEach(s=>s.classList.toggle('on',s.id==='v-'+name));
+  document.querySelectorAll('.tabs a').forEach(a=>{if(a.dataset.v===name)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
+  window.scrollTo(0,0);
+}
+window.addEventListener('hashchange',show);
+
+function closeSheet(){$('sheet').classList.remove('on');}
+$('sheet').addEventListener('click',e=>{if(e.target.id==='sheet')closeSheet();});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSheet();});
+
+function openReserve(b){
+  const k=kindOf(b);
+  $('sheetBox').innerHTML=`<h3 id="sheetTitle">Reserve this order?</h3>
+    <p class="shop">${esc(b.shop)}</p><p style="margin:0;font-weight:800">${esc(b.title)} · ${peso(b.price)}</p>
+    <p class="meta">Pickup ${esc(b.pick)}${b.brgy?' at '+esc(b.brgy):''}, before closing. Pay at the shop in cash or by GCash QR.</p>
+    <p class="meta">${k==='items'?'You get exactly what is listed.':'It’s a surprise bag: the shop packs what is not sold yet tonight.'} Please reserve only what you will eat.</p>
+    <div class="two" style="margin-top:14px"><button class="btn ghost" type="button" id="cancelR">Cancel</button><button class="btn" type="button" id="okR">Reserve</button></div>`;
+  $('sheet').classList.add('on');$('okR').focus();
+  $('cancelR').onclick=closeSheet;
+  $('okR').onclick=()=>reserve(b);
+}
+async function reserve(b){
+  $('okR').disabled=true;
+  const r={id:rid(),bagId:b.id,shopId:b.shopId||'',shop:b.shop,title:b.title,kind:kindOf(b),price:b.price,worth:b.worth,pick:b.pick,brgy:b.brgy||'',code:codeGen(),uid,created:Date.now(),finished:'',picked:false};
+  try{
+    if(live){
+      const snap=await db.collection('bags').doc(b.id).get();
+      const cur=snap.exists?snap.data():null;
+      if(!cur||(cur.left??0)<1){toast('Sorry, that just sold out.');closeSheet();return;}
+      await db.collection('bags').doc(b.id).update({left:cur.left-1});
+      await db.collection('reservations').doc(r.id).set(r);
+    }else{b.left--;res.push(r);renderAll();}
+    closeSheet();toast('Reserved! Your code is '+r.code);location.hash='#mine';
+  }catch(e){toast('Could not reserve. Check your sign-in and try again.');$('okR').disabled=false;}
+}
+async function setFinished(id,v){
+  const r=res.find(x=>x.id===id);if(!r)return;
+  try{if(live)await db.collection('reservations').doc(id).update({finished:v});else{r.finished=v;renderAll();}toast('Thanks! Damo nga salamat!');}
+  catch(e){toast('Could not save your answer.');}
+}
+async function soldOut(id){
+  const b=bags.find(x=>x.id===id);if(!b)return;
+  try{if(live)await db.collection('bags').doc(id).update({left:0});else{b.left=0;renderAll();}}catch(e){toast('Could not update.');}
+}
+async function confirmPickup(code){
+  const ms=myShop();if(!ms)return;
+  const c=String(code||'').trim().toUpperCase();
+  if(c.length!==4){toast('Enter the 4-letter code.');return;}
+  const r=myOrders().find(x=>!x.picked&&String(x.code).toUpperCase()===c);
+  if(!r){toast('No waiting order with that code.');return;}
+  const t=Date.now(), rate=rateFor(ms,t);
+  try{
+    if(live)await db.collection('reservations').doc(r.id).update({picked:true,pickedAt:t,rate});
+    else{Object.assign(r,{picked:true,pickedAt:t,rate});renderAll();}
+    toast(`Pickup confirmed. Collect ${peso(r.price)} from the customer.`);
+  }catch(e){toast('Could not confirm. Try again.');}
+}
+
+document.addEventListener('click',e=>{
+  const f=e.target.closest('[data-f]');if(f){filter=f.dataset.f;renderFilters();renderDeals();return;}
+  const r=e.target.closest('[data-r]');if(r){const b=bags.find(x=>x.id===r.dataset.r);if(b)openReserve(b);return;}
+  const fin=e.target.closest('[data-fin]');if(fin){setFinished(fin.dataset.fin,fin.dataset.v);return;}
+  const so=e.target.closest('[data-so]');if(so){soldOut(so.dataset.so);}
+});
+document.addEventListener('submit',e=>{if(e.target.id==='pickForm'){e.preventDefault();confirmPickup($('pickCode').value);}});
+
+// Shop form
+$('fType').innerHTML=TYPES.map(t=>`<option>${esc(t)}</option>`).join('');
+$('fAllergens').innerHTML=ALLERGENS.map(a=>`<label><input type="checkbox" value="${esc(a)}">${esc(a)}</label>`).join('');
+function setKind(k){
+  listKind=k;
+  $('kItems').setAttribute('aria-pressed',k==='items');$('kBag').setAttribute('aria-pressed',k==='bag');
+  $('kindNote').textContent=k==='items'?'Customers see exactly what they get. Most customers prefer this.':'The shop packs a mix of what is not sold yet. Say the food type so people buy what they will eat.';
+  $('fTitle').placeholder=k==='items'?'e.g. 6 pandesal + 2 ensaymada':'e.g. Surprise bread bag';
+}
+$('kItems').onclick=()=>setKind('items');$('kBag').onclick=()=>setKind('bag');
+function calcPrice(){
+  const w=Number($('fWorth').value), off=Number($('fOff').value)||0.6;
+  return w>0?Math.max(5,Math.round(w*(1-off)/5)*5):0;
+}
+function checkPrice(){
+  const w=Number($('fWorth').value), p=calcPrice();
+  const ok=w>=20&&w<=2000;
+  const ms=myShop(), rate=rateFor(ms,Date.now());
+  $('fPriceOut').textContent=ok?peso(p):'–';
+  $('priceWarn').textContent=ok?`Customer saves ${peso(w-p)}. You receive ${peso(p)} at pickup; commission now: ${rateLabel(rate)}${rate?` (${peso2(p*rate)})`:''}.`:'Enter a normal value between ₱20 and ₱2,000.';
+  $('postBtn').disabled=!ok;return ok;
+}
+['fWorth','fOff'].forEach(i=>{$(i).addEventListener('input',checkPrice);$(i).addEventListener('change',checkPrice);});
+$('regForm').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const prev=myShop();
+  const ms={uid,name:$('rName').value.trim(),kind:$('rKind').value,brgy:$('rBrgy').value.trim(),addr:$('rAddr').value.trim(),contact:$('rContact').value.trim(),phone:$('rPhone').value.trim(),close:$('rClose').value,gnum:$('rGnum').value.trim(),permits:$('rPermit').checked,agreed:$('rRules').checked&&$('rFee').checked,verified:prev?!!prev.verified:false,created:prev?prev.created:Date.now()};
+  if(!ms.name||!ms.permits||!ms.agreed)return;
+  $('regBtn').disabled=true;
+  try{
+    if(live)await db.collection('shops').doc(uid).set(ms);else{shops=shops.filter(x=>x.uid!==uid);shops.push(ms);renderAll();}
+    toast(prev?'Shop details saved.':'Shop registered! Your 4-week free trial starts today.');checkPrice();
+  }catch(err){toast('Could not register. Check your sign-in and try again.');}
+  $('regBtn').disabled=false;
+});
+$('tplBtn').addEventListener('click',()=>{
+  const t=$('fType').value, note=$('fNote').value.trim();
+  if(listKind==='items'&&note){$('fTitle').value=note.slice(0,60);}
+  else $('fTitle').value={'Bread and pastries':'Surprise bread bag','Rice meal':'Rice and viand bag','Dessert':'Sweet treats bag','Mixed':'Mixed surprise bag'}[t];
+  $('aiNote').textContent='Simple draft added. Check it before posting.';
+});
+let sample=null;
+$('aiBtn').addEventListener('click',async()=>{
+  const note=$('fNote').value.trim();
+  if(!note){$('aiNote').textContent='Type what is not sold yet first.';return;}
+  if(!sample){$('aiNote').textContent='AI is not available here. Use Simple draft.';return;}
+  $('aiBtn').disabled=true;$('aiNote').textContent='Drafting…';
+  try{
+    const how=listKind==='items'?'one order of specific named items the customer will receive (list the items and counts in the title)':'a surprise bag (a short descriptive bag name)';
+    const out=await sique(note,how);
+    if(out&&typeof out==='object'){
+      if(out.title)$('fTitle').value=String(out.title).slice(0,60);
+      if(TYPES.includes(out.type))$('fType').value=out.type;
+      if(Array.isArray(out.allergens))document.querySelectorAll('#fAllergens input').forEach(c=>c.checked=out.allergens.includes(c.value));
+      const w=Math.round(Number(out.worth));
+      if(w>=20&&w<=2000){$('fWorth').value=w;}
+      checkPrice();$('aiNote').textContent='AI draft ready. Check every detail before posting: the shop confirms the listing.';
+    }else $('aiNote').textContent='No draft came back. Use Simple draft.';
+  }catch(e){$('aiNote').textContent=e&&e.code==='rate_limited'?'AI is busy. Try again in a minute.':'AI draft failed. Use Simple draft.';}
+  $('aiBtn').disabled=false;
+});
+function sique(note,how){
+  return sample.json(`You help a Philippine bakery, café or carinderia list same-day food it has not sold yet on SayCha, a surplus-food app. From the shop's note, return JSON {"title": listing title under 50 characters for ${how}, "type": one of ${JSON.stringify(TYPES)}, "allergens": array using only ${JSON.stringify(ALLERGENS)} that the listed foods usually contain, "worth": estimated normal value in Philippine pesos of one order as a number, assuming the food is split into ${Number($('fQty').value)||3} orders}. Make no claims the note does not support, such as "fresh today". Note: ${JSON.stringify(note)}`,{modelTier:'quick'});
+}
+$('shopForm').addEventListener('submit',async e=>{
+  e.preventDefault();if(!checkPrice())return;
+  const ms=myShop();if(!ms){toast('Register your shop first.');return;}
+  const b={id:rid(),shopId:uid,shop:ms.name,kind:listKind,type:$('fType').value,title:$('fTitle').value.trim(),note:$('fNote').value.trim(),worth:Number($('fWorth').value),price:calcPrice(),qty:Number($('fQty').value),left:Number($('fQty').value),pick:$('fPick').value,brgy:ms.brgy,allergens:[...document.querySelectorAll('#fAllergens input:checked')].map(c=>c.value),created:Date.now()};
+  if(!b.shop||!b.title)return;
+  $('postBtn').disabled=true;
+  try{
+    if(live)await db.collection('bags').doc(b.id).set(b);else{bags.push(b);renderAll();}
+    toast('Listing posted!');$('fNote').value='';$('fTitle').value='';$('aiNote').textContent='';location.hash='#deals';
+  }catch(err){toast('Could not post. Only partner accounts can list food.');}
+  $('postBtn').disabled=false;checkPrice();
+});
+
+function setMode(isLive,text){
+  live=isLive;$('modeText').textContent=text;$('modeDot').classList.toggle('demo',!isLive);
+}
+function startDemo(){
+  if(live)return;
+  bags=demoBags.map(b=>({...b,allergens:[...b.allergens]}));res=[];
+  if(!uid)uid='local-'+rid();
+  setMode(false,'Demo mode');renderAll();
+}
+
+const KEY='saycha-demo-v1';
+function save(){try{localStorage.setItem(KEY,JSON.stringify({bags,res,shops,uid}));}catch(e){}}
+function load(){try{const d=JSON.parse(localStorage.getItem(KEY)||'null');if(d&&Array.isArray(d.bags)){bags=d.bags;res=d.res||[];shops=d.shops||[];uid=d.uid||('local-'+rid());return true;}}catch(e){}return false;}
+function resetDemo(){bags=demoBags.map(b=>({...b,allergens:[...b.allergens]}));res=[];shops=[];uid='local-'+rid();save();renderAll();checkPrice();toast('Demo data reset.');}
+const _render=renderAll;renderAll=function(){_render();save();};
+if(!load()){bags=demoBags.map(b=>({...b,allergens:[...b.allergens]}));uid='local-'+rid();}
+setMode(false,'Demo');$('aiBtn').hidden=true;
+setKind('items');renderAll();show();checkPrice();
+$('resetBtn').onclick=resetDemo;
+}
+</script>
+</body>
+</html>
