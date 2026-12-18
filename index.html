@@ -417,7 +417,7 @@ function renderShop(){
     $('shopCard').innerHTML=`<p class="shop">Registered partner</p><h3 style="font-size:20px">${esc(ms.name)}</h3>
       <p class="meta">${esc(ms.kind)} · ${esc(ms.brgy)} · ${esc(ms.addr)}</p>
       <p class="meta">Contact: ${esc(ms.contact)} · ${esc(ms.phone)} · Closes ${esc(ms.close)}${ms.gnum?' · GCash '+esc(ms.gnum):''}</p>
-      <p class="meta"><b>Permit check:</b> ${ms.verified?'Verified':'Pending video call with SayCha'} · <b>Commission:</b> ${esc(rateLabel(now))}</p>
+      <p class="meta"><b>Permit check:</b> ${ms.verified?'Verified':'Not active yet: waiting for SayCha'} · <b>Commission:</b> ${esc(rateLabel(now))}</p>
       <p class="meta">An insulated bag for packed orders is sent after your first week of sales.</p>
       <button class="btn ghost" type="button" id="editShop" style="margin-top:8px">Edit details</button>`;
     $('editShop').onclick=()=>{fillReg(ms);$('regForm').hidden=false;['shopCard','shopForm','postedWrap','reportCard','pickupCard'].forEach(i=>$(i).hidden=true);$('shopHead').textContent='Edit shop details';};
@@ -580,7 +580,7 @@ function sique(note,how){
 $('shopForm').addEventListener('submit',async e=>{
   e.preventDefault();if(!checkPrice())return;
   const ms=myShop();if(!ms){toast('Register your shop first.');return;}
-  if(live&&!ms.verified){toast('Almost there! SayCha will check your permit on a short video call, then you can post.');return;}
+  if(live&&!ms.verified){toast('Your shop is not active yet. Message SayCha on Facebook to finish your permit check or settle your commission.');return;}
   const b={id:rid(),shopId:uid,shop:ms.name,kind:listKind,type:$('fType').value,title:$('fTitle').value.trim(),note:$('fNote').value.trim(),worth:Number($('fWorth').value),price:calcPrice(),qty:Number($('fQty').value),left:Number($('fQty').value),pick:$('fPick').value,brgy:ms.brgy,allergens:[...document.querySelectorAll('#fAllergens input:checked')].map(c=>c.value),created:Date.now()};
   if(!b.shop||!b.title)return;
   $('postBtn').disabled=true;
@@ -634,7 +634,7 @@ function renderAdmin(){
     <p class="meta">From Monday. Only orders confirmed with a pickup code count.</p>
     <div class="admwrap"><table class="adm"><thead><tr><th>Shop</th><th>Bags</th><th>Sales</th><th>Rate</th><th>Due</th><th>Permit</th></tr></thead><tbody>
     ${rows.map(r=>`<tr><td><b>${esc(r.sh.name)}</b><br><span class="meta">${esc(r.sh.brgy)} · ${esc(r.sh.contact)} ${esc(r.sh.phone)}${r.sh.gnum?' · GCash '+esc(r.sh.gnum):''}</span></td><td>${r.n}</td><td>${peso(r.sales)}</td><td>${esc(rateLabel(rateFor(r.sh,Date.now())))}</td><td><b>${peso2(r.due)}</b></td>
-      <td>${r.sh.verified?'Verified ✓':`<button class="btn" type="button" data-approve="${esc(r.sh.uid)}" style="min-height:36px;padding:6px 10px">Approve</button>`}</td></tr>`).join('')||'<tr><td colspan="6">No shops yet.</td></tr>'}
+      <td>${r.sh.verified?`Verified ✓<br><button class="btn ghost" type="button" data-pause="${esc(r.sh.uid)}" style="min-height:32px;padding:4px 10px;margin-top:4px">Pause</button>`:`<button class="btn" type="button" data-approve="${esc(r.sh.uid)}" style="min-height:36px;padding:6px 10px">Approve</button>`}</td></tr>`).join('')||'<tr><td colspan="6">No shops yet.</td></tr>'}
     </tbody><tfoot><tr><th>Total</th><th>${tN}</th><th>${peso(tS)}</th><th></th><th>${peso2(tD)}</th><th></th></tr></tfoot></table></div>
     <button class="btn ghost" type="button" id="admLoad">Refresh</button></div>`;
 }
@@ -644,6 +644,12 @@ async function loadAdmin(){
     const [sh,od]=await Promise.all([db.collection('shops').get(),db.collection('reservations').where('pickedAt','>=',weekStart()).get()]);
     admin={shops:sh.docs.map(d=>d.data()),orders:od.docs.map(d=>d.data()),loaded:true};renderProfile();
   }catch(e){console.error(e);toast('Could not load admin data.');}
+}
+async function pauseShop(id){
+  const s=admin.shops.find(x=>x.uid===id);
+  if(!confirm('Pause '+(s?s.name:'this shop')+'? They cannot post new food until you press Approve again.'))return;
+  try{await db.collection('shops').doc(id).update({verified:false});if(s)s.verified=false;renderProfile();toast('Shop paused. Press Approve to let them post again.');}
+  catch(e){toast('Could not pause: '+e.message);}
 }
 async function approveShop(id){
   try{await db.collection('shops').doc(id).update({verified:true});const s=admin.shops.find(x=>x.uid===id);if(s)s.verified=true;renderProfile();toast('Shop approved. They can post food now.');}
@@ -684,7 +690,7 @@ function renderProfile(){
   box.innerHTML=`<div class="pcard"><h3>${esc(p.name||'Welcome!')}</h3>
       <p class="meta" style="margin:0">${esc(authUser.email||'')}${p.phone?' · '+esc(p.phone):''}</p>
       <p style="margin:0"><span class="kind" style="margin:0">${owner?'Shop owner':'Customer'}</span>${isAdmin?' <span class="kind">SayCha admin</span>':''}</p>
-      ${owner?(ms?`<p class="meta" style="margin:0">Your shop: <b>${esc(ms.name)}</b> · ${ms.verified?'Permit verified':'Waiting for permit check'}</p><a class="btn ghost" href="#shop" style="text-align:center;text-decoration:none">Open my shop</a>`
+      ${owner?(ms?`<p class="meta" style="margin:0">Your shop: <b>${esc(ms.name)}</b> · ${ms.verified?'Active':'Not active yet: message SayCha'}</p><a class="btn ghost" href="#shop" style="text-align:center;text-decoration:none">Open my shop</a>`
         :`<a class="btn" href="#shop" style="text-align:center;text-decoration:none">Next: add your shop</a>`)
         :`<a class="btn ghost" href="#mine" style="text-align:center;text-decoration:none">My orders</a>`}
       <button class="btn ghost" type="button" id="signoutBtn">Sign out</button>
@@ -723,6 +729,7 @@ document.addEventListener('click',async e=>{
   if(e.target.id==='signoutBtn'){try{await firebase.auth().signOut();}catch(err){}profile=null;isAdmin=false;admin={shops:[],orders:[],loaded:false};toast('Signed out.');await startLive();location.hash='#deals';return;}
   if(e.target.id==='admLoad'){loadAdmin();return;}
   const ap=e.target.closest('[data-approve]');if(ap){approveShop(ap.dataset.approve);}
+  const pz=e.target.closest('[data-pause]');if(pz){pauseShop(pz.dataset.pause);}
 });
 
 // ---- Live database (Firebase Firestore) ----

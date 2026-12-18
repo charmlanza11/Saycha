@@ -5,7 +5,7 @@ rules_version = '2';
 // - Only registered accounts can reserve food or register a shop.
 // - Admin: create admins/{your uid} in the console; admins can see all shops and orders and approve permits.
 // - Shops: only the owner can read or change their own shop details.
-//   "verified" can only be switched on by SayCha in the Firebase console (after the permit video call).
+//   "verified" is switched on (Approve) or off (Pause) by the SayCha admin in the app.
 // - Listings ("bags"): everyone signed in can see tonight's deals; only verified shops can post.
 //   Customers can only lower "left" by exactly 1 when they reserve.
 // - Reservations: only the customer and the shop can see an order.
