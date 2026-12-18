@@ -1,0 +1,128 @@
+rules_version = '2';
+
+// SayCha Firestore security rules
+// - Everyone signs in anonymously (no password); each phone gets its own user id.
+// - Shops: only the owner can read or change their own shop details.
+//   "verified" can only be switched on by SayCha in the Firebase console (after the permit video call).
+// - Listings ("bags"): everyone signed in can see tonight's deals; only verified shops can post.
+//   Customers can only lower "left" by exactly 1 when they reserve.
+// - Reservations: only the customer and the shop can see an order.
+//   Customer can answer "Did you finish it?" once; shop can mark it picked up once.
+// - Stats: one shared counter document for the Impact page; numbers can only go up a little at a time.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function me() { return request.auth.uid; }
+    function nowMs() { return request.time.toMillis(); }
+    function near(t) { return t is number && t > nowMs() - 600000 && t < nowMs() + 600000; }
+    function str(v, max) { return v is string && v.size() <= max; }
+    function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
+    function shopDoc(id) { return get(/databases/$(database)/documents/shops/$(id)).data; }
+    function bagDoc(id) { return get(/databases/$(database)/documents/bags/$(id)).data; }
+
+    function validShop(d) {
+      return d.keys().hasOnly(['uid','name','kind','brgy','addr','contact','phone','close','gnum','permits','agreed','verified','created'])
+        && str(d.name, 40) && d.name.size() > 0
+        && str(d.kind, 20) && str(d.brgy, 30) && str(d.addr, 80)
+        && str(d.contact, 40) && str(d.phone, 20) && str(d.close, 10) && str(d.gnum, 20)
+        && d.permits == true && d.agreed == true && d.verified is bool;
+    }
+
+    match /shops/{shopId} {
+      allow read: if signedIn() && me() == shopId;
+      allow create: if signedIn() && me() == shopId
+        && request.resource.data.uid == shopId
+        && request.resource.data.verified == false
+        && near(request.resource.data.created)
+        && validShop(request.resource.data);
+      allow update: if signedIn() && me() == shopId
+        && request.resource.data.uid == shopId
+        && request.resource.data.verified == resource.data.verified
+        && request.resource.data.created == resource.data.created
+        && validShop(request.resource.data);
+      allow delete: if false;
+    }
+
+    function validBag(d) {
+      return d.keys().hasOnly(['id','shopId','shop','kind','type','title','note','worth','price','qty','left','pick','brgy','allergens','created'])
+        && d.kind in ['items','bag']
+        && d.type in ['Bread and pastries','Rice meal','Dessert','Mixed']
+        && str(d.title, 60) && d.title.size() > 0 && str(d.note, 200)
+        && str(d.shop, 40) && str(d.pick, 20) && str(d.brgy, 30)
+        && d.worth is number && d.worth >= 20 && d.worth <= 2000
+        && d.price is number && d.price >= 5
+        && d.price <= d.worth * 0.5 + 5 && d.price >= d.worth * 0.3 - 5
+        && d.qty is int && d.qty >= 1 && d.qty <= 20
+        && d.allergens is list && d.allergens.size() <= 6;
+    }
+
+    match /bags/{bagId} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.shopId == me()
+        && request.resource.data.id == bagId
+        && shopDoc(me()).verified == true
+        && request.resource.data.shop == shopDoc(me()).name
+        && request.resource.data.left == request.resource.data.qty
+        && near(request.resource.data.created)
+        && validBag(request.resource.data);
+      allow update: if signedIn() && changed().hasOnly(['left']) && (
+          // the shop marks it sold out or lowers the number left
+          (resource.data.shopId == me() && request.resource.data.left >= 0 && request.resource.data.left <= resource.data.left)
+          // a customer reserves one
+          || (resource.data.left >= 1 && request.resource.data.left == resource.data.left - 1)
+        );
+      allow delete: if signedIn() && resource.data.shopId == me();
+    }
+
+    match /reservations/{resId} {
+      allow read: if signedIn() && (resource.data.uid == me() || resource.data.shopId == me());
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['id','bagId','shopId','shop','title','kind','price','worth','pick','brgy','code','uid','created','finished','picked'])
+        && request.resource.data.id == resId
+        && request.resource.data.uid == me()
+        && request.resource.data.picked == false
+        && request.resource.data.finished == ''
+        && str(request.resource.data.code, 4) && request.resource.data.code.size() == 4
+        && near(request.resource.data.created)
+        && bagDoc(request.resource.data.bagId).shopId == request.resource.data.shopId
+        && bagDoc(request.resource.data.bagId).price == request.resource.data.price
+        && bagDoc(request.resource.data.bagId).worth == request.resource.data.worth
+        && bagDoc(request.resource.data.bagId).left >= 1;
+      allow update: if signedIn() && (
+          // customer answers "Did you finish it?" once
+          (resource.data.uid == me() && changed().hasOnly(['finished'])
+            && resource.data.finished == '' && request.resource.data.finished in ['Yes','Partly','No'])
+          // shop confirms the pickup code once
+          || (resource.data.shopId == me() && changed().hasOnly(['picked','pickedAt'])
+            && resource.data.picked == false && request.resource.data.picked == true
+            && near(request.resource.data.pickedAt))
+        );
+      allow delete: if false;
+    }
+
+    function statKeys() { return ['reserved','collected','saved','sales','fee','rated','yes']; }
+    function grows(f, maxStep) {
+      return request.resource.data[f] is number
+        && request.resource.data[f] >= resource.data[f]
+        && request.resource.data[f] - resource.data[f] <= maxStep;
+    }
+
+    match /stats/{docId} {
+      allow read: if signedIn();
+      allow create: if signedIn() && docId == 'global'
+        && request.resource.data.keys().hasOnly(statKeys())
+        && request.resource.data.reserved == 0 && request.resource.data.collected == 0
+        && request.resource.data.saved == 0 && request.resource.data.sales == 0
+        && request.resource.data.fee == 0 && request.resource.data.rated == 0
+        && request.resource.data.yes == 0;
+      allow update: if signedIn() && docId == 'global'
+        && request.resource.data.keys().hasOnly(statKeys())
+        && grows('reserved', 1) && grows('collected', 1) && grows('rated', 1) && grows('yes', 1)
+        && grows('saved', 2000) && grows('sales', 2000) && grows('fee', 400);
+      allow delete: if false;
+    }
+  }
+}

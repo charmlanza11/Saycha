@@ -42,7 +42,7 @@ button{cursor:pointer}
 .logoName{display:block;height:68px;width:auto;filter:drop-shadow(0 2px 4px rgba(194,56,107,.18))}
 .tag{margin:4px 0 0;color:#7A3A58;font-size:14px;font-weight:700;position:relative;display:inline-block;background:rgba(255,240,245,.65);border-radius:8px;padding:0 6px;margin-left:-6px}
 .status{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:12px;font-size:13px;color:#7A3A58;font-weight:700}
-.chip{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;background:rgba(255,255,255,.8);color:var(--ink);font-weight:700;white-space:nowrap}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;min-height:32px;border:0;border-radius:999px;background:rgba(255,255,255,.85);color:var(--ink);font-weight:700;font-size:13px;white-space:nowrap;cursor:pointer}
 .dot{width:8px;height:8px;border-radius:50%;background:#7CC59A}
 .dot.demo{background:#F07AA0}
 </style>
@@ -51,7 +51,7 @@ button{cursor:pointer}
     <h1><img class="logoName" src="logo-name.png" alt="SayCha" onerror="this.hidden=true;this.nextElementSibling.hidden=false"><span hidden>SayCha <span aria-hidden="true" style="font-size:22px">🌸</span></span></h1>
   </div>
   <p class="tag">Don’t let good food go sayang · Tacloban City</p>
-  <div class="status"><span id="statusText">Tonight’s unsold-food deals</span><span class="chip"><span class="dot demo" id="modeDot"></span><span id="modeText">Connecting…</span></span></div>
+  <div class="status"><span id="statusText">Tonight’s unsold-food deals</span><button type="button" class="chip" id="modeBtn" aria-label="Switch between live data and demo data"><span class="dot demo" id="modeDot"></span><span id="modeText">Connecting…</span></button></div>
 </header>
 
 <style>
@@ -233,6 +233,9 @@ textarea{min-height:72px;resize:vertical}
 <div class="toast" id="toast" role="status"></div>
 </div>
 
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script>
 {
 const TYPES=['Bread and pastries','Rice meal','Dessert','Mixed'];
@@ -290,7 +293,7 @@ function renderDeals(){
   const list=bags.filter(b=>(b.left??0)>0&&passes(b)).sort((a,b)=>(b.created||0)-(a.created||0));
   $('statusText').textContent=`${list.length} deal${list.length===1?'':'s'} tonight`;
   $('demoNote').hidden=live;
-  if(!list.length){$('dealList').innerHTML=`<div class="empty">No deals here yet tonight.<br>Shops list food about an hour before closing. Try the Shop tab to list some.</div>`;return;}
+  if(!list.length){$('dealList').innerHTML=`<div class="empty">No deals here yet tonight.<br>Shops list food about an hour before closing.${live?' Tap “Live” at the top to try the demo with sample shops.':' Try the Shop tab to list some.'}</div>`;return;}
   $('dealList').innerHTML=list.map(b=>{
     const off=b.worth>0?Math.round((1-b.price/b.worth)*100):0;
     const k=kindOf(b);
@@ -313,7 +316,7 @@ function renderMine(){
     ${r.picked?`<div class="code done">Picked up ✓</div>`:`<div class="code" aria-label="Pickup code">${esc(r.code)}</div>`}
     <p class="meta">Unsold food from today: eat tonight or refrigerate. Bring your own bag if you can.</p>
     <p style="margin:12px 0 0;font-weight:800">Did you finish it?</p>
-    <div class="ask" role="group" aria-label="Did you finish it?">${['Yes','Partly','No'].map(v=>`<button type="button" data-fin="${esc(r.id)}" data-v="${v}" aria-pressed="${r.finished===v}">${v}</button>`).join('')}</div>
+    <div class="ask" role="group" aria-label="Did you finish it?">${['Yes','Partly','No'].map(v=>`<button type="button" data-fin="${esc(r.id)}" data-v="${v}" aria-pressed="${r.finished===v}"${live&&r.finished?' disabled':''}>${v}</button>`).join('')}</div>
     ${r.picked?'':`<details class="rider"><summary>Can’t come? Book your own rider</summary><p class="meta">Book a Grab, Lalamove or local rider to the shop and give them code <b>${esc(r.code)}</b>. You pay the rider; SayCha adds no fee.</p></details>`}
   </article>`).join('');
 }
@@ -352,18 +355,24 @@ function renderPickup(){
     <p class="note">${pend.length?`${pend.length} order${pend.length===1?'':'s'} waiting: `+pend.slice(0,4).map(r=>esc(r.title)+' · '+peso(r.price)).join('; '):'No orders waiting.'}</p>`;
 }
 function renderImpact(){
-  const picked=res.filter(r=>r.picked);
-  const n=picked.length, saved=picked.reduce((s,r)=>s+Math.max(0,(r.worth||0)-(r.price||0)),0);
-  const sales=picked.reduce((s,r)=>s+(r.price||0),0);
-  const fee=picked.reduce((s,r)=>s+(r.price||0)*(r.rate||0),0);
-  const rated=res.filter(r=>r.finished), fin=rated.filter(r=>r.finished==='Yes').length;
-  const shopCount=new Set(bags.map(b=>b.shop)).size;
-  const stats=[[String(res.length),'orders reserved'],[String(n),'orders collected'],[(n*KG).toFixed(1)+' kg','food saved (est.)'],[peso(saved),'saved by customers'],[peso(sales-fee),'earned by shops'],[peso2(fee),'SayCha commission'],[String(shopCount),'partner shops']];
+  let reserved,n,saved,sales,fee,ratedN,fin;
+  if(live){
+    const g=gstats||{};
+    reserved=g.reserved||0;n=g.collected||0;saved=g.saved||0;sales=g.sales||0;fee=g.fee||0;ratedN=g.rated||0;fin=g.yes||0;
+  }else{
+    const picked=res.filter(r=>r.picked);
+    reserved=res.length;n=picked.length;saved=picked.reduce((s,r)=>s+Math.max(0,(r.worth||0)-(r.price||0)),0);
+    sales=picked.reduce((s,r)=>s+(r.price||0),0);fee=picked.reduce((s,r)=>s+(r.price||0)*(r.rate||0),0);
+    const rated=res.filter(r=>r.finished);ratedN=rated.length;fin=rated.filter(r=>r.finished==='Yes').length;
+  }
+  const shopCount=new Set(bags.map(b=>b.shopId||b.shop)).size;
+  $('resetBtn').hidden=live;
+  const stats=[[String(reserved),'orders reserved'],[String(n),'orders collected'],[(n*KG).toFixed(1)+' kg','food saved (est.)'],[peso(saved),'saved by customers'],[peso(sales-fee),'earned by shops'],[peso2(fee),'SayCha commission'],[String(shopCount),'partner shops']];
   $('stats').innerHTML=stats.map(([b,s])=>`<div class="stat"><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join('');
-  const pct=rated.length?Math.round(fin/rated.length*100):0;
+  const pct=ratedN?Math.round(fin/ratedN*100):0;
   $('finMeter').style.width=pct+'%';
-  $('finMeterWrap').setAttribute('aria-label',rated.length?`${pct}% of rated orders finished`:'No ratings yet');
-  $('finText').textContent=rated.length?`${pct}% finished (${fin} of ${rated.length} rated orders)`:'No ratings yet.';
+  $('finMeterWrap').setAttribute('aria-label',ratedN?`${pct}% of rated orders finished`:'No ratings yet');
+  $('finText').textContent=ratedN?`${pct}% finished (${fin} of ${ratedN} rated orders)`:'No ratings yet.';
 }
 function renderShop(){
   const ms=myShop();
@@ -414,18 +423,24 @@ async function reserve(b){
   const r={id:rid(),bagId:b.id,shopId:b.shopId||'',shop:b.shop,title:b.title,kind:kindOf(b),price:b.price,worth:b.worth,pick:b.pick,brgy:b.brgy||'',code:codeGen(),uid,created:Date.now(),finished:'',picked:false};
   try{
     if(live){
-      const snap=await db.collection('bags').doc(b.id).get();
-      const cur=snap.exists?snap.data():null;
-      if(!cur||(cur.left??0)<1){toast('Sorry, that just sold out.');closeSheet();return;}
-      await db.collection('bags').doc(b.id).update({left:cur.left-1});
-      await db.collection('reservations').doc(r.id).set(r);
+      const bagRef=db.collection('bags').doc(b.id),resRef=db.collection('reservations').doc(r.id),stRef=db.collection('stats').doc('global');
+      await db.runTransaction(async tx=>{
+        const snap=await tx.get(bagRef);const cur=snap.exists?snap.data():null;
+        if(!cur||(cur.left??0)<1){const e=new Error('sold out');e.soldOut=true;throw e;}
+        Object.assign(r,{shopId:cur.shopId,price:cur.price,worth:cur.worth});
+        tx.update(bagRef,{left:cur.left-1});tx.set(resRef,r);tx.update(stRef,{reserved:inc(1)});
+      });
     }else{b.left--;res.push(r);renderAll();}
     closeSheet();toast('Reserved! Your code is '+r.code);location.hash='#mine';
-  }catch(e){toast('Could not reserve. Check your sign-in and try again.');$('okR').disabled=false;}
+  }catch(e){if(e&&e.soldOut){toast('Sorry, that just sold out.');closeSheet();return;}console.error(e);toast('Could not reserve. Check your internet and try again.');$('okR').disabled=false;}
 }
 async function setFinished(id,v){
   const r=res.find(x=>x.id===id);if(!r)return;
-  try{if(live)await db.collection('reservations').doc(id).update({finished:v});else{r.finished=v;renderAll();}toast('Thanks! Damo nga salamat!');}
+  if(live&&r.finished){toast('You already answered. Damo nga salamat!');return;}
+  try{
+    if(live){const bt=db.batch();bt.update(db.collection('reservations').doc(id),{finished:v});bt.update(db.collection('stats').doc('global'),{rated:inc(1),yes:inc(v==='Yes'?1:0)});await bt.commit();}
+    else{r.finished=v;renderAll();}
+    toast('Thanks! Damo nga salamat!');}
   catch(e){toast('Could not save your answer.');}
 }
 async function soldOut(id){
@@ -440,7 +455,12 @@ async function confirmPickup(code){
   if(!r){toast('No waiting order with that code.');return;}
   const t=Date.now(), rate=rateFor(ms,t);
   try{
-    if(live)await db.collection('reservations').doc(r.id).update({picked:true,pickedAt:t,rate});
+    if(live){
+      const bt=db.batch();
+      bt.update(db.collection('reservations').doc(r.id),{picked:true,pickedAt:t});
+      bt.update(db.collection('stats').doc('global'),{collected:inc(1),saved:inc(Math.max(0,(r.worth||0)-(r.price||0))),sales:inc(r.price||0),fee:inc(Math.round((r.price||0)*rate*100)/100)});
+      await bt.commit();
+    }
     else{Object.assign(r,{picked:true,pickedAt:t,rate});renderAll();}
     toast(`Pickup confirmed. Collect ${peso(r.price)} from the customer.`);
   }catch(e){toast('Could not confirm. Try again.');}
@@ -521,13 +541,14 @@ function sique(note,how){
 $('shopForm').addEventListener('submit',async e=>{
   e.preventDefault();if(!checkPrice())return;
   const ms=myShop();if(!ms){toast('Register your shop first.');return;}
+  if(live&&!ms.verified){toast('Almost there! SayCha will check your permit on a short video call, then you can post.');return;}
   const b={id:rid(),shopId:uid,shop:ms.name,kind:listKind,type:$('fType').value,title:$('fTitle').value.trim(),note:$('fNote').value.trim(),worth:Number($('fWorth').value),price:calcPrice(),qty:Number($('fQty').value),left:Number($('fQty').value),pick:$('fPick').value,brgy:ms.brgy,allergens:[...document.querySelectorAll('#fAllergens input:checked')].map(c=>c.value),created:Date.now()};
   if(!b.shop||!b.title)return;
   $('postBtn').disabled=true;
   try{
     if(live)await db.collection('bags').doc(b.id).set(b);else{bags.push(b);renderAll();}
     toast('Listing posted!');$('fNote').value='';$('fTitle').value='';$('aiNote').textContent='';location.hash='#deals';
-  }catch(err){toast('Could not post. Only partner accounts can list food.');}
+  }catch(err){console.error(err);toast('Could not post. Check your internet and try again.');}
   $('postBtn').disabled=false;checkPrice();
 });
 
@@ -541,14 +562,53 @@ function startDemo(){
   setMode(false,'Demo mode');renderAll();
 }
 
-const KEY='saycha-demo-v1';
-function save(){try{localStorage.setItem(KEY,JSON.stringify({bags,res,shops,uid}));}catch(e){}}
+const KEY='saycha-demo-v1', MODE_KEY='saycha-mode';
+function save(){if(live)return;try{localStorage.setItem(KEY,JSON.stringify({bags,res,shops,uid}));}catch(e){}}
 function load(){try{const d=JSON.parse(localStorage.getItem(KEY)||'null');if(d&&Array.isArray(d.bags)){bags=d.bags;res=d.res||[];shops=d.shops||[];uid=d.uid||('local-'+rid());return true;}}catch(e){}return false;}
-function resetDemo(){bags=demoBags.map(b=>({...b,allergens:[...b.allergens]}));res=[];shops=[];uid='local-'+rid();save();renderAll();checkPrice();toast('Demo data reset.');}
+function resetDemo(){if(live)return;bags=demoBags.map(b=>({...b,allergens:[...b.allergens]}));res=[];shops=[];uid='local-'+rid();save();renderAll();checkPrice();toast('Demo data reset.');}
 const _render=renderAll;renderAll=function(){_render();save();};
-if(!load()){bags=demoBags.map(b=>({...b,allergens:[...b.allergens]}));uid='local-'+rid();}
-setMode(false,'Demo');$('aiBtn').hidden=true;
-setKind('items');renderAll();show();checkPrice();
+
+// ---- Live database (Firebase Firestore) ----
+const FB={apiKey:"AIzaSyBz9PN-lcpin1VcsqFnf7oY1vd1TGgFijE",authDomain:"saycha.firebaseapp.com",projectId:"saycha",storageBucket:"saycha.firebasestorage.app",messagingSenderId:"426247863393",appId:"1:426247863393:web:2c43197d014942c266fe20"};
+let gstats=null,unsubs=[];
+const inc=n=>firebase.firestore.FieldValue.increment(n);
+function stopLive(){unsubs.forEach(u=>{try{u();}catch(e){}});unsubs=[];}
+function startDemoMode(){
+  stopLive();live=false;db=null;gstats=null;
+  if(!load()){bags=demoBags.map(b=>({...b,allergens:[...b.allergens]}));res=[];shops=[];uid='local-'+rid();}
+  setMode(false,'Demo');renderAll();checkPrice();
+}
+async function startLive(){
+  if(!window.firebase||!firebase.firestore){toast('Live data is not available right now. Showing the demo.');return startDemoMode();}
+  stopLive();live=true;db=null;bags=[];res=[];shops=[];gstats=null;setMode(true,'Connecting…');renderAll();
+  try{
+    if(!firebase.apps.length)firebase.initializeApp(FB);
+    const auth=firebase.auth();db=firebase.firestore();
+    let user=await new Promise(ok=>{const u=auth.onAuthStateChanged(x=>{u();ok(x);});});
+    if(!user)user=(await auth.signInAnonymously()).user;
+    uid=user.uid;bags=[];res=[];shops=[];gstats=null;live=true;
+    const st=db.collection('stats').doc('global');
+    const sd=await st.get();
+    if(!sd.exists){try{await st.set({reserved:0,collected:0,saved:0,sales:0,fee:0,rated:0,yes:0});}catch(e){}}
+    const fail=e=>{console.error(e);toast('Lost connection to live data. Tap “Live” to switch to the demo.');};
+    unsubs.push(st.onSnapshot(x=>{gstats=x.data()||null;renderAll();},fail));
+    unsubs.push(db.collection('bags').where('created','>=',Date.now()-36*3600000).onSnapshot(q=>{bags=q.docs.map(d=>d.data());renderAll();},fail));
+    unsubs.push(db.collection('shops').doc(uid).onSnapshot(x=>{shops=x.exists?[x.data()]:[];renderAll();checkPrice();},fail));
+    let asC=new Map(),asS=new Map();
+    const merge=()=>{res=[...new Map([...asC,...asS]).values()];renderAll();};
+    unsubs.push(db.collection('reservations').where('uid','==',uid).onSnapshot(q=>{asC=new Map(q.docs.map(d=>[d.id,d.data()]));merge();},fail));
+    unsubs.push(db.collection('reservations').where('shopId','==',uid).onSnapshot(q=>{asS=new Map(q.docs.map(d=>[d.id,d.data()]));merge();},fail));
+    setMode(true,'Live');renderAll();checkPrice();
+  }catch(e){console.error(e);toast('Could not connect to live data. Showing the demo.');startDemoMode();}
+}
+$('modeBtn').onclick=()=>{
+  if(live){try{localStorage.setItem(MODE_KEY,'demo');}catch(e){}startDemoMode();toast('Demo mode: sample shops, saved only on this phone.');}
+  else{try{localStorage.setItem(MODE_KEY,'live');}catch(e){}startLive();toast('Live mode: real shops and orders, shared with everyone.');}
+};
+$('aiBtn').hidden=true;setKind('items');show();
+let pref='live';try{pref=localStorage.getItem(MODE_KEY)||'live';}catch(e){}
+if(/[?&]demo\b/.test(location.search))pref='demo';
+if(pref==='demo')startDemoMode();else startLive();
 $('resetBtn').onclick=resetDemo;
 }
 </script>
