@@ -1,7 +1,9 @@
 rules_version = '2';
 
 // SayCha Firestore security rules
-// - Everyone signs in anonymously (no password); each phone gets its own user id.
+// - Visitors browse anonymously; customers and shop owners register with email + password.
+// - Only registered accounts can reserve food or register a shop.
+// - Admin: create admins/{your uid} in the console; admins can see all shops and orders and approve permits.
 // - Shops: only the owner can read or change their own shop details.
 //   "verified" can only be switched on by SayCha in the Firebase console (after the permit video call).
 // - Listings ("bags"): everyone signed in can see tonight's deals; only verified shops can post.
@@ -21,6 +23,31 @@ service cloud.firestore {
     function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
     function shopDoc(id) { return get(/databases/$(database)/documents/shops/$(id)).data; }
     function bagDoc(id) { return get(/databases/$(database)/documents/bags/$(id)).data; }
+    // a registered account (email + password), not an anonymous visitor
+    function realUser() { return signedIn() && request.auth.token.firebase.sign_in_provider != 'anonymous'; }
+    // SayCha admin: a document admins/{uid} created by hand in the Firebase console
+    function isAdmin() { return signedIn() && exists(/databases/$(database)/documents/admins/$(me())); }
+
+    match /admins/{adminId} {
+      allow read: if signedIn() && me() == adminId;
+      allow write: if false;
+    }
+
+    function validUser(d) {
+      return d.keys().hasOnly(['uid','name','email','phone','role','created'])
+        && str(d.name, 40) && d.name.size() > 0 && str(d.email, 80) && str(d.phone, 20)
+        && d.role in ['customer','owner'];
+    }
+
+    match /users/{userId} {
+      allow read: if signedIn() && (me() == userId || isAdmin());
+      allow create: if realUser() && me() == userId && request.resource.data.uid == userId
+        && near(request.resource.data.created) && validUser(request.resource.data);
+      allow update: if realUser() && me() == userId
+        && request.resource.data.uid == userId && request.resource.data.created == resource.data.created
+        && validUser(request.resource.data);
+      allow delete: if false;
+    }
 
     function validShop(d) {
       return d.keys().hasOnly(['uid','name','kind','brgy','addr','contact','phone','close','gnum','permits','agreed','verified','created'])
@@ -31,13 +58,15 @@ service cloud.firestore {
     }
 
     match /shops/{shopId} {
-      allow read: if signedIn() && me() == shopId;
-      allow create: if signedIn() && me() == shopId
+      allow read: if signedIn() && (me() == shopId || isAdmin());
+      allow create: if realUser() && me() == shopId
         && request.resource.data.uid == shopId
         && request.resource.data.verified == false
         && near(request.resource.data.created)
         && validShop(request.resource.data);
-      allow update: if signedIn() && me() == shopId
+      // SayCha admin approves the permit
+      allow update: if isAdmin() && changed().hasOnly(['verified']) && request.resource.data.verified is bool;
+      allow update: if realUser() && me() == shopId
         && request.resource.data.uid == shopId
         && request.resource.data.verified == resource.data.verified
         && request.resource.data.created == resource.data.created
@@ -78,9 +107,10 @@ service cloud.firestore {
     }
 
     match /reservations/{resId} {
-      allow read: if signedIn() && (resource.data.uid == me() || resource.data.shopId == me());
-      allow create: if signedIn()
-        && request.resource.data.keys().hasOnly(['id','bagId','shopId','shop','title','kind','price','worth','pick','brgy','code','uid','created','finished','picked'])
+      allow read: if signedIn() && (resource.data.uid == me() || resource.data.shopId == me() || isAdmin());
+      allow create: if realUser()
+        && request.resource.data.keys().hasOnly(['id','bagId','shopId','shop','title','kind','price','worth','pick','brgy','code','uid','cname','created','finished','picked'])
+        && str(request.resource.data.cname, 20)
         && request.resource.data.id == resId
         && request.resource.data.uid == me()
         && request.resource.data.picked == false
